@@ -183,8 +183,8 @@ jobs:
         if: steps.sync.outputs.BUILD == 'true'
         uses: actions/cache@v4
         with:
-          path: deps/build-Release
-          key: orcadeps-v1-${{ hashFiles('deps/CMakeLists.txt', 'deps/*/CMakeLists.txt') }}
+          path: deps/build
+          key: orcadeps-v2-${{ hashFiles('deps/CMakeLists.txt', 'deps/*/CMakeLists.txt') }}
 
       - name: Build deps
         if: steps.sync.outputs.BUILD == 'true'
@@ -200,8 +200,9 @@ jobs:
           set -uo pipefail
           ./build_linux.sh -s -j4 -r > /tmp/orca-app.log 2>&1 || { tail -40 /tmp/orca-app.log; exit 1; }
           mkdir -p release-assets
-          BIN=$(find build-Release -maxdepth 3 -type f -name "orca_slicer*" -o -maxdepth 3 -type f -name "OrcaSlicer*" | head -1)
-          if [ -n "${BIN:-}" ]; then tar czf release-assets/orcaslicer-linux64.tar.gz -C "$(dirname "$BIN")" "$(basename "$BIN")"; fi
+          ls build 2>/dev/null | head -5 || true
+          BIN=$(find build ./build-Release -maxdepth 4 -type f \( -name "orca_slicer*" -o -name "OrcaSlicer*" \) -perm -u+x 2>/dev/null | sort | head -1)
+          if [ -n "${BIN:-}" ]; then tar czf release-assets/orcaslicer-linux64.tar.gz -C "$(dirname "$BIN")" "$(basename "$BIN")"; else echo "::error::no OrcaSlicer binary found after build"; exit 1; fi
       # ---------------------------------------------------------------
 
       - name: Publish release and update default branch
