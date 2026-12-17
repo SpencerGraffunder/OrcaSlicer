@@ -201,7 +201,10 @@ jobs:
           ./build_linux.sh -s -j4 -r > /tmp/orca-app.log 2>&1 || { tail -40 /tmp/orca-app.log; exit 1; }
           mkdir -p release-assets
           ls build 2>/dev/null | head -5 || true
-          BIN=$(find build ./build-Release -maxdepth 4 -type f \( -name "orca_slicer*" -o -name "OrcaSlicer*" \) -perm -u+x 2>/dev/null | sort | head -1)
+          # Binary lands in build/src/Release/OrcaSlicer (Ninja Multi-Config); './build-Release' never
+          # exists and made find exit 1, which killed this step under the runner's bash -e -o pipefail
+          # even when the build had succeeded (silent exit-1 with no output).
+          BIN=$(find build -maxdepth 4 -type f \( -name "orca_slicer*" -o -name "OrcaSlicer*" \) -perm -u+x 2>/dev/null | sort | head -1 || true)
           if [ -n "${BIN:-}" ]; then tar czf release-assets/orcaslicer-linux64.tar.gz -C "$(dirname "$BIN")" "$(basename "$BIN")"; else echo "::error::no OrcaSlicer binary found after build"; exit 1; fi
       # ---------------------------------------------------------------
 
