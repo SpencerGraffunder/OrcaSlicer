@@ -184,21 +184,29 @@ jobs:
         uses: actions/cache@v4
         with:
           path: deps/build
-          key: orcadeps-v2-${{ hashFiles('deps/CMakeLists.txt', 'deps/*/CMakeLists.txt') }}
+          # v3 namespace: the v2 entry was saved by a run whose deps build was
+          # incomplete and made ninja die near [836/836] with no visible error.
+          key: orcadeps-v3-${{ hashFiles('deps/CMakeLists.txt', 'deps/*/CMakeLists.txt') }}
 
       - name: Build deps
         if: steps.sync.outputs.BUILD == 'true'
         timeout-minutes: 90
         run: |
           set -uo pipefail
-          ./build_linux.sh -d -J2 -j4 -r > /tmp/orca-deps.log 2>&1 || { tail -30 /tmp/orca-deps.log; exit 1; }
+          ./build_linux.sh -d -J2 -j4 -r > /tmp/orca-deps.log 2>&1 || {
+            echo "==== FAILED targets ===="; grep -n -E '^FAILED:|error:' /tmp/orca-deps.log | tail -120 || true
+            echo "==== tail 300 ===="; tail -300 /tmp/orca-deps.log
+            exit 1; }
 
       - name: Build app
         if: steps.sync.outputs.BUILD == 'true'
         timeout-minutes: 90
         run: |
           set -uo pipefail
-          ./build_linux.sh -s -j4 -r > /tmp/orca-app.log 2>&1 || { tail -40 /tmp/orca-app.log; exit 1; }
+          ./build_linux.sh -s -j4 -r > /tmp/orca-app.log 2>&1 || {
+            echo "==== FAILED targets ===="; grep -n -E '^FAILED:|error:' /tmp/orca-app.log | tail -120 || true
+            echo "==== tail 300 ===="; tail -300 /tmp/orca-app.log
+            exit 1; }
           mkdir -p release-assets
           ls build 2>/dev/null | head -5 || true
           # Binary lands in build/src/Release/OrcaSlicer (Ninja Multi-Config); './build-Release' never
@@ -206,6 +214,13 @@ jobs:
           # even when the build had succeeded (silent exit-1 with no output).
           BIN=$(find build -maxdepth 4 -type f \( -name "orca_slicer*" -o -name "OrcaSlicer*" \) -perm -u+x 2>/dev/null | sort | head -1 || true)
           if [ -n "${BIN:-}" ]; then tar czf release-assets/orcaslicer-linux64.tar.gz -C "$(dirname "$BIN")" "$(basename "$BIN")"; else echo "::error::no OrcaSlicer binary found after build"; exit 1; fi
+      - name: Upload build logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: orca-build-logs-${{ github.run_attempt }}
+          path: /tmp/orca-*.log
+          if-no-files-found: ignore
       # ---------------------------------------------------------------
 
       - name: Publish release and update default branch
