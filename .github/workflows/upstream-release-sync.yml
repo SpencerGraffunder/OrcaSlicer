@@ -209,11 +209,17 @@ jobs:
             exit 1; }
           mkdir -p release-assets
           ls build 2>/dev/null | head -5 || true
-          # Binary lands in build/src/Release/OrcaSlicer (Ninja Multi-Config); './build-Release' never
-          # exists and made find exit 1, which killed this step under the runner's bash -e -o pipefail
-          # even when the build had succeeded (silent exit-1 with no output).
-          BIN=$(find build -maxdepth 4 -type f \( -name "orca_slicer*" -o -name "OrcaSlicer*" \) -perm -u+x 2>/dev/null | sort | head -1 || true)
-          if [ -n "${BIN:-}" ]; then tar czf release-assets/orcaslicer-linux64.tar.gz -C "$(dirname "$BIN")" "$(basename "$BIN")"; else echo "::error::no OrcaSlicer binary found after build"; exit 1; fi
+          # Linux binary is build/src/Release/orca-slicer (CMake OUTPUT_NAME "orca-slicer" on
+          # unix; the OrcaSlicer-symlink fallback is macOS-only). The old glob matched only
+          # OrcaSlicer_profile_validator and silently shipped IT as the app asset on the first
+          # v2.5.4 publish - so match the exact app name and fail hard when it is absent.
+          BIN=$(find build -maxdepth 4 -type f -name "orca-slicer" -perm -u+x 2>/dev/null | sort | head -1 || true)
+          if [ -z "${BIN:-}" ]; then
+            echo "::error::no orca-slicer app binary found under build/ - contents of build/src/Release:"
+            ls -la build/src/Release 2>/dev/null | head -40 || ls -la build 2>/dev/null | head -40
+            exit 1
+          fi
+          tar czf release-assets/orcaslicer-linux64.tar.gz -C "$(dirname "$BIN")" "$(basename "$BIN")"
       - name: Upload build logs on failure
         if: failure()
         uses: actions/upload-artifact@v4
